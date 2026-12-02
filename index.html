@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Карта TLWK</title>
+    <style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: #1a3c27;
+    color: white;
+    overflow: hidden;
+    height: 100vh;
+}
+.domains-scroll-container {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.domains-controls {
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.95);
+    border-bottom: 1px solid #4CAF50;
+}
+
+.domains-controls h3 {
+    font-size: 14px;
+    margin-bottom: 10px;
+    color: #4CAF50;
+    text-align: center;
+}
+
+.domains-controls .buttons-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.domains-controls .buttons-row button {
+    flex: 1;
+    padding: 8px;
+    background: #4CAF50;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.domains-controls .filters-compact {
+    margin-bottom: 12px;
+}
+
+.domains-controls .filters-compact select {
+    width: 100%;
+    padding: 8px;
+    background: #333;
+    border: 1px solid #4CAF50;
+    color: white;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.nearest-controls {
+    margin-top: 8px;
+}
+
+.nearest-controls label {
+    display: block;
+    font-size: 11px;
+    color: #ccc;
+    margin-bottom: 6px;
+}
+
+.coords-row {
+    display: flex;
+    gap: 8px;
+}
+
+.coords-row input {
+    flex: 1;
+    padding: 8px;
+    background: #333;
+    border: 1px solid #4CAF50;
+    color: white;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.coords-row input::placeholder {
+    color: #888;
+}
+
+.domains-list-container {
+    flex: 1;
+    padding: 8px;
+}
+
+.domains-header {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 8px 12px 8px;
+    font-size: 11px;
+    color: #aaa;
+    border-bottom: 1px solid #444;
+    margin-bottom: 8px;
+}
+
+.domains-header span:first-child {
+    color: #4CAF50;
+}
+
+#domainsList {
+    padding: 0;
+}
+
+#domainsList .domain-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 8px;
+    margin-bottom: 6px;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 6px;
+    border-left: 3px solid #4CAF50;
+}
+
+#domainsList .domain-item.highlighted {
+    border-left-color: #ffff00;
+    background: rgba(255, 255, 0, 0.1);
+}
+
+.domain-info {
+    flex: 1;
+}
+
+.domain-name {
+    font-size: 12px;
+    font-weight: bold;
+    margin-bottom: 3px;
+}
+
+.domain-coords {
+    font-size: 10px;
+    color: #4CAF50;
+    font-family: monospace;
+}
+
+.domain-buttons {
+    display: flex;
+    gap: 5px;
+}
+
+.domain-buttons button {
+    padding: 5px 8px;
+    font-size: 10px;
+    background: #2196F3;
+    border: none;
+    color: white;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.domain-buttons button.copy-btn {
+    background: #4CAF50;
+}
+
+.scan-status-fixed {
+    padding: 8px 12px;
+    background: rgba(0, 0, 0, 0.95);
+    border-top: 1px solid #4CAF50;
+    font-size: 11px;
+    text-align: center;
+    color: #4CAF50;
+}
+
+@media (max-width: 768px) {
+    .coords-row {
+        flex-direction: column;
+        gap: 6px;
+    }
+    
+    .domains-controls .buttons-row {
+        flex-direction: column;
+        gap: 6px;
+    }
+    
+    .domain-buttons {
+        flex-direction: column;
+        gap: 4px;
+    }
+    
+    .domain-buttons button {
+        padding: 6px 10px;
+        font-size: 11px;
+    }
+    
+    .domain-name {
+        font-size: 11px;
+    }
+}
+
+.alliances-scroll-container {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.alliances-controls {
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.95);
+    border-bottom: 1px solid #4CAF50;
+}
+
+.alliances-controls h3 {
+    font-size: 14px;
+    margin-bottom: 10px;
+    color: #4CAF50;
+    text-align: center;
+}
+
+.buttons-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.buttons-row button {
+    flex: 1;
+    padding: 8px;
+    background: #4CAF50;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.filters-compact {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.filters-compact input {
+    flex: 1;
+    padding: 8px;
+    background: #333;
+    border: 1px solid #4CAF50;
+    color: white;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.filters-compact input::placeholder {
+    color: #888;
+}
+
+.mode-toggles {
+    margin-bottom: 12px;
+}
+
+.mode-toggles label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    padding: 5px 0;
+    cursor: pointer;
+}
+
+#findNearestCastles {
+    width: 100%;
+    padding: 8px;
+    background: #ff9800;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    margin-bottom: 10px;
+}
+
+.alliance-stats-fixed {
+    padding: 8px 12px;
+    background: rgba(0, 0, 0, 0.95);
+    border-top: 1px solid #4CAF50;
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+}
+
+#alliancesList {
+    padding: 8px;
+}
+
+#alliancesList .alliance-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 8px;
+    margin-bottom: 6px;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#alliancesList .alliance-item input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+#alliancesList .alliance-item label {
+    flex: 1;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+#alliancesList .alliance-name {
+    font-weight: bold;
+}
+
+#alliancesList .alliance-stats {
+    font-size: 10px;
+    color: #aaa;
+    margin-top: 3px;
+}
+
+/* Стили для военных групп */
+.war-groups-panel {
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 6px;
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px solid #4CAF50;
+}
+
+.war-group {
+    margin-bottom: 12px;
+    padding: 8px;
+    border-radius: 4px;
+}
+
+.war-group-side-a {
+    background: rgba(255, 255, 255, 0.1);
+    border-left: 4px solid #ffffff;
+}
+
+.war-group-side-b {
+    background: rgba(255, 68, 68, 0.1);
+    border-left: 4px solid #ff4444;
+}
+
+.war-group h4 {
+    font-size: 12px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.war-group h4 .group-color {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    margin-right: 6px;
+}
+
+.war-group-side-a h4 .group-color {
+    background: #ffffff;
+}
+
+.war-group-side-b h4 .group-color {
+    background: #ff4444;
+}
+
+.war-group-list {
+    min-height: 40px;
+    max-height: 150px;
+    overflow-y: auto;
+}
+
+.war-alliance-tag {
+    display: inline-block;
+    background: rgba(0, 0, 0, 0.5);
+    padding: 3px 8px;
+    margin: 2px 4px 2px 0;
+    border-radius: 12px;
+    font-size: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.war-alliance-tag:hover {
+    background: rgba(76, 175, 80, 0.5);
+}
+
+.war-alliance-tag.remove-btn {
+    background: rgba(244, 67, 54, 0.3);
+    color: #ff8888;
+}
+
+.war-alliance-tag.remove-btn:hover {
+    background: rgba(244, 67, 54, 0.6);
+}
+
+.war-group-controls {
+    margin-top: 8px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.war-group-controls button {
+    padding: 4px 8px;
+    font-size: 10px;
+    background: #333;
+    border: none;
+    color: white;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.war-group-controls button:hover {
+    background: #4CAF50;
+}
+
+.add-alliance-to-war {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #444;
+}
+
+.add-alliance-to-war select {
+    width: 100%;
+    padding: 6px;
+    background: #333;
+    border: 1px solid #4CAF50;
+    color: white;
+    border-radius: 4px;
+    font-size: 11px;
+    margin-bottom: 6px;
+}
+
+.add-alliance-to-war button {
+    width: 100%;
+    padding: 6px;
+    background: #2196F3;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+/* Мобильные улучшения */
+@media (max-width: 768px) {
+    .filters-compact {
+        flex-direction: column;
+        gap: 6px;
+    }
+    
+    .buttons-row {
+        gap: 6px;
+    }
+    
+    #alliancesList .alliance-item {
+        padding: 8px 6px;
+    }
+    
+    .info-panel {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 100%;
+        height: auto;
+        max-height: 55vh;
+        transition: transform 0.3s ease;
+        z-index: 1000;
+        border-top: 2px solid #4CAF50;
+        border-right: none;
+        background: rgba(0, 0, 0, 0.95);
+    }
+    
+    .info-panel.collapsed {
+        transform: translateY(calc(100% - 50px));
+    }
+    
+    .info-panel.collapsed .tab-content.active {
+        display: none;
+    }
+    
+    .toggle-panel {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        background: #4CAF50;
+        border: none;
+        color: white;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        font-size: 28px;
+        cursor: pointer;
+        z-index: 1001;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        transition: transform 0.2s, background 0.2s;
+        display: none;
+    }
+    
+    .toggle-panel:active {
+        transform: scale(0.95);
+    }
+    
+    .toggle-panel.close {
+        background: #f44336;
+    }
+    
+    .map-container {
+        width: 100%;
+        height: 100vh;
+    }
+    
+    .zoom-controls {
+        bottom: 90px;
+        left: 15px;
+        background: rgba(0,0,0,0.85);
+    }
+    
+    .zoom-controls button {
+        width: 48px;
+        height: 48px;
+        font-size: 24px;
+    }
+    
+    .stats {
+        top: 10px;
+        left: 10px;
+        font-size: 11px;
+        padding: 8px 12px;
+        background: rgba(0,0,0,0.85);
+    }
+    
+    .coordinates-display {
+        top: 10px;
+        left: auto;
+        right: 10px;
+        font-size: 12px;
+        padding: 8px 12px;
+        background: rgba(0,0,0,0.85);
+    }
+    
+    .castle-info-panel {
+        position: fixed !important;
+        top: auto !important;
+        bottom: 90px !important;
+        right: 10px !important;
+        left: 10px !important;
+        width: auto !important;
+        max-height: 40vh !important;
+        z-index: 1002 !important;
+        background: rgba(0,0,0,0.95) !important;
+        border-radius: 8px !important;
+    }
+    
+    .modal-content {
+        margin: 20px;
+        padding: 20px;
+        width: auto;
+        min-width: auto;
+        max-height: 70vh;
+    }
+    
+    button, .domain-item, .attacker-item {
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+    
+    .domain-buttons button {
+        padding: 10px 12px;
+        font-size: 12px;
+    }
+    
+    .tab-button {
+        padding: 14px 0;
+        font-size: 14px;
+    }
+    
+    .filter-group input, 
+    .filter-group select {
+        padding: 10px 8px;
+        font-size: 14px;
+    }
+    
+    .controls button {
+        padding: 12px 15px;
+        font-size: 14px;
+    }
+}
+
+@media (min-width: 769px) {
+    .toggle-panel {
+        display: none !important;
+    }
+}
+
+.loading-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.95);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 10000;
+    font-size: 24px;
+    color: #4CAF50;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.loading-progress {
+    width: 300px;
+    height: 20px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-top: 10px;
+}
+
+.loading-bar {
+    height: 100%;
+    background: #4CAF50;
+    width: 0%;
+    transition: width 0.3s ease;
+}
+
+.container {
+    display: flex;
+    height: 100vh;
+    position: relative;
+}
+
+.info-panel {
+    width: 380px;
+    background: rgba(0, 0, 0, 0.95);
+    border-right: 2px solid #4CAF50;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 5px 0 15px rgba(0, 0, 0, 0.5);
+    z-index: 2;
+}
+
+.map-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: #1a3c27;
+}
+
+#mapCanvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    display: block;
+}
+
+#mapCanvas:active {
+    cursor: grabbing;
+}
+
+.tabs {
+    display: flex;
+    background: rgba(0, 0, 0, 0.9);
+    border-bottom: 1px solid #4CAF50;
+}
+
+.tab-button {
+    flex: 1;
+    padding: 12px;
+    background: none;
+    border: none;
+    color: #ccc;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s;
+}
+
+.tab-button:hover {
+    background: rgba(76, 175, 80, 0.1);
+}
+
+.tab-button.active {
+    background: #4CAF50;
+    color: white;
+    font-weight: bold;
+}
+
+.tab-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0;
+    display: none;
+}
+
+.tab-content.active {
+    display: flex;
+    flex-direction: column;
+}
+
+.controls {
+    padding: 15px;
+    background: rgba(76, 175, 80, 0.1);
+    border-bottom: 1px solid rgba(76, 175, 80, 0.3);
+}
+
+.controls h3 {
+    margin-bottom: 15px;
+    color: #4CAF50;
+    font-size: 16px;
+    text-align: center;
+}
+
+.buttons-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.controls button {
+    background: #4CAF50;
+    border: none;
+    color: white;
+    padding: 10px 15px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background 0.2s;
+}
+
+.controls button:hover {
+    background: #45a049;
+}
+
+.controls button:disabled {
+    background: #555;
+    cursor: not-allowed;
+}
+
+.controls button.danger {
+    background: #f44336;
+}
+
+.controls button.danger:hover {
+    background: #d32f2f;
+}
+
+.filters {
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.5);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.filters h4 {
+    margin-bottom: 10px;
+    color: #ffcc00;
+    font-size: 14px;
+}
+
+.filter-group {
+    margin-bottom: 10px;
+}
+
+.filter-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 12px;
+    color: #ccc;
+}
+
+.filter-group input,
+.filter-group select {
+    width: 100%;
+    padding: 6px 8px;
+    background: #333;
+    border: 1px solid #4CAF50;
+    color: white;
+    border-radius: 3px;
+    font-size: 13px;
+}
+
+.filter-group input::placeholder {
+    color: #888;
+}
+
+.castle-info-panel {
+    padding: 15px;
+    background: rgba(0, 0, 0, 0.8);
+    border-top: 1px solid #4CAF50;
+    max-height: 250px;
+    overflow-y: auto;
+    font-size: 12px;
+}
+
+.castle-info-panel h4 {
+    color: #4CAF50;
+    margin-bottom: 10px;
+    font-size: 14px;
+    text-align: center;
+}
+
+#castleInfo {
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 5px;
+    margin-bottom: 10px;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.attacker-item {
+    padding: 8px;
+    margin-bottom: 6px;
+    background: rgba(255, 0, 0, 0.15);
+    border-left: 3px solid #f44336;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    transition: background 0.2s;
+}
+
+.attacker-item:hover {
+    background: rgba(255, 0, 0, 0.3);
+}
+
+.domains-panel {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+}
+
+.domain-item {
+    padding: 8px;
+    border-bottom: 1px solid #444;
+    margin-bottom: 5px;
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 3px;
+    font-size: 11px;
+}
+
+.domain-item.highlighted {
+    background: rgba(255, 255, 0, 0.1);
+    border-left: 3px solid #ffff00;
+}
+
+.domain-buttons {
+    display: flex;
+    gap: 5px;
+    margin-top: 5px;
+}
+
+.domain-buttons button {
+    flex: 1;
+    padding: 4px 8px;
+    font-size: 10px;
+    background: #2196F3;
+}
+
+.domain-buttons button.copy-btn {
+    background: #4CAF50;
+}
+
+.coordinates-display {
+    position: absolute;
+    top: 15px;
+    left: 400px;
+    background: rgba(0, 0, 0, 0.9);
+    padding: 8px 15px;
+    border-radius: 5px;
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    font-weight: bold;
+    z-index: 1000;
+    border: 1px solid #4CAF50;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.stats {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    background: rgba(0, 0, 0, 0.9);
+    padding: 10px 15px;
+    border-radius: 5px;
+    font-size: 13px;
+    z-index: 1000;
+    border: 1px solid #4CAF50;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.stats span {
+    color: #4CAF50;
+    font-weight: bold;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 10000;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal.active {
+    display: flex;
+}
+
+.modal-content {
+    background: rgba(0, 0, 0, 0.95);
+    border: 2px solid #4CAF50;
+    border-radius: 10px;
+    padding: 25px;
+    color: white;
+    min-width: 350px;
+    max-width: 400px;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 5px 30px rgba(0, 0, 0, 0.7);
+}
+
+.modal-content h3 {
+    color: #4CAF50;
+    margin-bottom: 20px;
+    font-size: 18px;
+    text-align: center;
+}
+
+.modal-content p {
+    margin-bottom: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.modal-content strong {
+    color: #ffcc00;
+}
+
+.modal-buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.modal-content button {
+    background: #4CAF50;
+    border: none;
+    color: white;
+    padding: 10px 20px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 14px;
+    flex: 1;
+}
+
+.modal-content button.close {
+    background: #f44336;
+}
+
+.zoom-controls {
+    position: absolute;
+    bottom: 20px;
+    left: 400px;
+    background: rgba(0, 0, 0, 0.9);
+    padding: 8px;
+    border-radius: 5px;
+    display: flex;
+    gap: 8px;
+    z-index: 1000;
+    border: 1px solid #4CAF50;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.zoom-controls button {
+    background: #4CAF50;
+    border: none;
+    color: white;
+    width: 35px;
+    height: 35px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #4CAF50;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #45a049;
+}
+
+@media (max-width: 1200px) {
+    .info-panel {
+        width: 340px;
+    }
+    
+    .coordinates-display {
+        left: 360px;
+    }
+    
+    .zoom-controls {
+        left: 360px;
+    }
+}
+
+@keyframes pulse {
+    0% { opacity: 0.5; }
+    50% { opacity: 1; }
+    100% { opacity: 0.5; }
+}
+
+.scan-status {
+    padding: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: #4CAF50;
+    background: rgba(0, 0, 0, 0.3);
+    border-top: 1px solid #444;
+}
+
+.close-attackers-btn {
+    background: #f44336;
+    border: none;
+    color: white;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    margin-top: 8px;
+    width: 100%;
+}
+
+.close-attackers-btn:hover {
+    background: #d32f2f;
+}
+    </style>
+</head>
+<body>
+    <div class="loading-overlay" id="loadingOverlay">
+        <div>Загрузка</div>
+        <div class="loading-progress">
+            <div class="loading-bar" id="loadingBar"></div>
+        </div>
+        <div id="loadingText">0%</div>
+    </div>
+    
+    <div class="container">
+        <div class="info-panel">
+            <div class="tabs">
+                <button class="tab-button active" id="tabMap" data-tab="map">Карта</button>
+                <button class="tab-button" id="tabAlliances" data-tab="alliances">Альянсы</button>
+                <button class="tab-button" id="tabDomains" data-tab="domains">Владения</button>
+            </div>
+            <div class="tab-content active" id="tabMapContent">
+                <div class="controls">
+                    <h3>Управление картой</h3>
+                    <div class="buttons-container">
+                        <button id="loadData">Загрузить</button>
+                        <button id="clearMap" class="danger">Очистить карту</button>
+                    </div>
+                    <div class="filters">
+                        <h4>Фильтры объектов</h4>
+                        <label><input id="highlightMode" type="checkbox"> Подсветка игроков</label>
+                        <button type="button" id="clearHighlights" disabled>Снять метки (0)</button>
+                        <div class="filter-group">
+                            <label>Тип объекта:</label>
+                            <select id="filterType">
+                                <option value="all">Все объекты</option>
+                                <option value="player">Игроки</option>
+                                <option value="485">Пещера ужаса</option>
+                                <option value="442">Поле брани</option>
+                                <option value="443">Гиблая долина</option>
+                                <option value="441">Храм проклятых</option>
+                                <option value="447">Древние руины</option>
+                                <option value="446">Анархисты</option>
+                                <option value="445">Лагерь археологов</option>
+                                <option value="444">Заброшенный замок</option>
+                                <option value="448">Источник энергии</option>
+                                <option value="1">Железный оазис</option>
+                                <option value="2">Древесный оазис</option>
+                                <option value="3">Каменный оазис</option>
+                                <option value="4">Пищевой оазис</option>
+                                <option value="5">Смешанный оазис</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label>Поиск по игроку:</label>
+                            <input type="text" id="filterPlayer" placeholder="Введите ник игрока…">
+                        </div>
+                        <div class="filter-group">
+                            <label>Поиск по альянсу:</label>
+                            <input type="text" id="filterAlliance" placeholder="Введите альянс">
+                        </div>
+                        <div class="filter-group">
+                            <label>Рейтинг от:</label>
+                            <input type="number" id="filterRating" placeholder="Мин. рейтинг" min="0">
+                        </div>
+                        <div class="filter-group">
+                            <label>Макс. объектов:</label>
+                            <input type="number" id="maxObjects" placeholder="Все" min="1">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+<div class="tab-content" id="tabAlliancesContent">
+    <div class="alliances-scroll-container" id="alliancesScrollContainer">
+        <div class="alliances-controls">
+            <h3>Управление альянсами</h3>
+            
+            <div class="buttons-row">
+                <button id="selectAllAlliances">Выбрать все</button>
+                <button id="deselectAllAlliances">Снять все</button>
+            </div>
+            
+            <div class="filters-compact">
+                <input type="text" id="allianceFilter" placeholder="Поиск альянса">
+                <input type="text" id="playerFilter" placeholder="Поиск игрока">
+            </div>
+            
+            <div class="mode-toggles">
+                <label>
+                    <input type="checkbox" id="warMode"> Режим войны
+                </label>
+                <label>
+                    <input type="checkbox" id="nearestCastlesMode"> Ближайшие замки альянсов
+                </label>
+            </div>
+            <div id="warGroupsPanel" style="display: none;">
+                <div class="war-groups-panel">
+                    <div class="war-group war-group-side-a" id="warGroupA">
+                        <h4>
+                            <span><span class="group-color"></span> СТОРОНА А (Белые)</span>
+                            <span id="groupACount">0</span>
+                        </h4>
+                        <div class="war-group-list" id="warGroupAList"></div>
+                        <div class="war-group-controls">
+                            <button onclick="window.mapRenderer.clearWarGroup('A')">Очистить группу</button>
+                        </div>
+                    </div>
+                    
+                    <div class="war-group war-group-side-b" id="warGroupB">
+                        <h4>
+                            <span><span class="group-color"></span> СТОРОНА Б (Красные)</span>
+                            <span id="groupBCount">0</span>
+                        </h4>
+                        <div class="war-group-list" id="warGroupBList"></div>
+                        <div class="war-group-controls">
+                            <button onclick="window.mapRenderer.clearWarGroup('B')">Очистить группу</button>
+                        </div>
+                    </div>
+                    
+                    <div class="add-alliance-to-war">
+                        <select id="allianceToAdd">
+                            <option value="">Выбрать альянс для добавления</option>
+                        </select>
+                        <div style="display: flex; gap: 6px; margin-top: 5px;">
+                            <button onclick="window.mapRenderer.addAllianceToWarGroup('A')" style="background: #ffffff; color: #333;">Сторона А</button>
+                            <button onclick="window.mapRenderer.addAllianceToWarGroup('B')" style="background: #ff4444;">Сторона Б</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <button id="findNearestCastles">Найти ближайшие замки</button>
+        </div>
+        
+        <div id="alliancesList"></div>
+    </div>
+    
+    <div class="alliance-stats-fixed">
+        <span>Выбрано: <span id="selectedAlliancesCount">0</span> / <span id="totalAlliancesCount">0</span> альянсов</span>
+        <span>Всего замков: <span id="totalPlayersCount">0</span></span>
+    </div>
+</div>
+
+<div class="castle-info-panel" id="castleInfoPanel" style="display: none;">
+    <h4>Информация о замке</h4>
+    <div id="castleInfo">Выберите замок на карте</div>
+    <div id="attackersContainer"></div>
+    <button id="closeAttackersPanel" class="close-attackers-btn">Закрыть</button>
+</div>
+            
+<div class="tab-content" id="tabDomainsContent">
+    <div class="domains-scroll-container" id="domainsScrollContainer">
+        <div class="domains-controls">
+            <h3>Управление владениями</h3>
+            
+            <div class="buttons-row">
+                <button id="copyCoordinates">Копировать все координаты</button>
+                <button id="findNearestDomains">Найти ближайшие</button>
+            </div>
+            
+            <div class="filters-compact">
+                <select id="domainType">
+                    <option value="all">Все владения</option>
+                    <option value="444">Заброшенный замок</option>
+                    <option value="485">Пещера ужаса</option>
+                    <option value="442">Поле брани</option>
+                    <option value="443">Гиблая долина</option>
+                    <option value="441">Храм проклятых</option>
+                    <option value="447">Древние руины</option>
+                </select>
+            </div>
+            
+            <div class="nearest-controls">
+                <label>Найти ближайшие от:</label>
+                <div class="coords-row">
+                    <input type="number" id="searchX" placeholder="X" min="0" max="999">
+                    <input type="number" id="searchY" placeholder="Y" min="0" max="999">
+                    <input type="number" id="domainCount" placeholder="Кол-во" value="5" min="1" max="50">
+                </div>
+            </div>
+        </div>
+        
+        <div class="domains-list-container">
+            <div class="domains-header">
+                <span>Найдено: <span id="domainsCount">0</span></span>
+                <span id="currentDomainType">Все владения</span>
+            </div>
+            <div id="domainsList"></div>
+        </div>
+    </div>
+    
+    <div class="scan-status-fixed" id="scanStatus">Готов</div>
+</div>
+        </div>
+        
+        <div class="map-container">
+            <canvas id="mapCanvas"></canvas>
+            
+            <div class="castle-info-panel" id="castleInfoPanel" style="
+                position: absolute;
+                top: 15px;
+                right: 15px;
+                width: 280px;
+                max-height: 550px;
+                border: 1px solid #4CAF50;
+                border-radius: 5px;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+                z-index: 1000;
+                overflow-y: auto;
+                background: rgba(0, 0, 0, 0.95);
+                display: none;
+            ">
+                <h4 style="margin: 0 0 10px 0; color: #4CAF50; font-size: 14px; text-align: center; padding: 5px;">
+                    Информация о замке
+                </h4>
+                <div id="castleInfo" style="
+                    padding: 10px;
+                    background: rgba(0, 0, 0, 0.3);
+                    border-radius: 5px;
+                    margin-bottom: 15px;
+                    font-size: 12px;
+                    line-height: 1.4;
+                ">
+                    Выберите замок на карте
+                </div>
+                <div id="attackersContainer" style="margin-top: 10px;"></div>
+                <button id="closeAttackersPanel" class="close-attackers-btn" style="display: block;">Закрыть панель</button>
+            </div>
+            
+            <div class="coordinates-display" id="coordinates">X: -, Y: -</div>
+            <div class="stats" id="stats">Объектов: <span id="objectsCount">0</span><br>Фильтр: <span id="filteredCount">0</span></div>
+            <div class="zoom-controls">
+                <button id="zoomIn" title="Увеличить">+</button>
+                <button id="zoomOut" title="Уменьшить">-</button>
+                <button id="fitMap" title="Показать всю карту" aria-label="Показать всю карту">⛶</button>
+                <button id="centerMap" title="Центрировать">Ц</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal" id="objectModal">
+        <div class="modal-content">
+            <h3 id="modalTitle">Информация об объекте</h3>
+            <div id="modalInfo"></div>
+            <div class="modal-buttons">
+                <button id="goToLocation">Перейти</button>
+                <button id="copyCoords">Копировать координаты</button>
+                <button id="closeModal" class="close">Закрыть</button>
+            </div>
+        </div>
+    </div>
+    
+    <button class="toggle-panel" id="togglePanelBtn">☰</button>
+    
+    <script src="map.js"></script>
+
+</body>
+</html>
