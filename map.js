@@ -12,8 +12,8 @@ class MapRenderer {
         this.lastY = 0;
         this.playerFilter = '';
         this.cellSize = 16;
-        this.mapSize = 300;
-        this.maxObjects = 100000;
+        this.mapSize = 999;
+        this.maxObjects = Infinity;
         this.images = {};
         this.imagesLoaded = false;
         this.imagesPath = 'images/';
@@ -35,7 +35,6 @@ class MapRenderer {
         this.domainsManager = null;
         this.highlightedDomains = new Set();
         this.autoSave = true;
-        this.showGrid = true;
         this.showLabels = true;
         this.objectSize = 16;
         this.loadingProgress = 0;
@@ -79,19 +78,22 @@ class MapRenderer {
             '448': 'Источник энергии'
         };
         this.setupMobileNavigation();
-	    this.setupTouchEvents();
+	    
         this.init();
     }
     
     async init() {
         this.resizeCanvas();
         await this.loadImages();
+        this.loadSettings();
+        await this.loadState();
+        this.ready = true;
         this.setupEventListeners();
         this.setupUIListeners();
-        this.loadSettings();
-        this.loadState();
         this.initAlliances();
         this.initDomains();
+        this.updateWarGroupsUI();
+        this.updateAllianceSelectList();
         this.animate();
         
         setTimeout(() => {
@@ -108,7 +110,7 @@ class MapRenderer {
     }
     
     async loadImages() {
-        const imagePromises = [];
+        const imagePromises = [this.loadBackground()];
         
         for (const [type, filename] of Object.entries(this.imageMap)) {
             const img = new Image();
@@ -141,18 +143,16 @@ setupEventListeners() {
         const rect = this.canvas.getBoundingClientRect();
         const mouseX = e.clientX - rect.left;
         const mouseY = e.clientY - rect.top;
-        const worldX = (mouseX - this.offsetX) / (this.cellSize * this.zoom);
-        const worldY = this.mapSize - (mouseY - this.offsetY) / (this.cellSize * this.zoom);
-        this.zoom *= zoomFactor;
-        this.zoom = Math.max(0.1, Math.min(5, this.zoom));
-        this.offsetX = mouseX - worldX * this.cellSize * this.zoom;
-        this.offsetY = mouseY - (this.mapSize - worldY) * this.cellSize * this.zoom;
-        if (this.autoSave) this.saveState();
+        this.zoomAt(zoomFactor, mouseX, mouseY);
     });
+    let pressX, pressY, mouseMoved;
     this.canvas.addEventListener('mousedown', (e) => {
         this.isDragging = true;
         this.lastX = e.clientX;
         this.lastY = e.clientY;
+        pressX = e.clientX;
+        pressY = e.clientY;
+        mouseMoved = false;
         this.canvas.style.cursor = 'grabbing';
     });
     this.canvas.addEventListener('mousemove', (e) => {
@@ -162,6 +162,7 @@ setupEventListeners() {
         this.updateCoordinates(mouseX, mouseY);
         this.hoveredObject = this.findObjectAt(mouseX, mouseY);
         if (this.isDragging) {
+            mouseMoved ||= Math.hypot(e.clientX - pressX, e.clientY - pressY) > 5;
             const deltaX = e.clientX - this.lastX;
             const deltaY = e.clientY - this.lastY;
             this.offsetX += deltaX;
@@ -173,9 +174,10 @@ setupEventListeners() {
     });
     
     this.canvas.addEventListener('mouseup', (e) => {
+        const clicked = this.isDragging && !mouseMoved && Math.hypot(e.clientX - pressX, e.clientY - pressY) <= 5;
         this.isDragging = false;
         this.canvas.style.cursor = this.hoveredObject ? 'pointer' : 'grab';
-        if (!this.isDragging) {
+        if (clicked) {
             const rect = this.canvas.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
@@ -196,7 +198,7 @@ setupEventListeners() {
     this.canvas.addEventListener('touchstart', (e) => {
         e.preventDefault();
         const rect = this.canvas.getBoundingClientRect();
-        touchMoved = false;
+        touchMoved = e.touches.length > 1;
         
         if (e.touches.length === 1) {
             this.isDragging = true;
@@ -232,13 +234,7 @@ setupEventListeners() {
                 const rect = this.canvas.getBoundingClientRect();
                 const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
                 const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
-                const worldX = (centerX - this.offsetX) / (this.cellSize * this.zoom);
-                const worldY = this.mapSize - (centerY - this.offsetY) / (this.cellSize * this.zoom);
-                this.zoom *= zoomFactor;
-                this.zoom = Math.max(0.1, Math.min(5, this.zoom));
-                this.offsetX = centerX - worldX * this.cellSize * this.zoom;
-                this.offsetY = centerY - (this.mapSize - worldY) * this.cellSize * this.zoom;
-                if (this.autoSave) this.saveState();
+                this.zoomAt(zoomFactor, centerX, centerY);
             }
             lastTouchDistance = distance;
         }
@@ -248,14 +244,14 @@ setupEventListeners() {
         e.preventDefault();
         this.isDragging = false;
         
-        if (!touchMoved && e.touches.length === 0 && touchStartX && touchStartY) {
+        if (!touchMoved && e.touches.length === 0) {
             const obj = this.findObjectAt(touchStartX, touchStartY);
             if (obj) this.onObjectClick(obj, { ctrlKey: false, metaKey: false });
         }
         
         touchStartX = 0;
         touchStartY = 0;
-        touchMoved = false;
+        touchMoved = e.touches.length > 0;
         lastTouchDistance = 0;
     });
     
@@ -265,6 +261,10 @@ setupEventListeners() {
     
     document.getElementById('zoomIn').addEventListener('click', () => this.zoomIn());
     document.getElementById('zoomOut').addEventListener('click', () => this.zoomOut());
+    document.getElementById('fitMap').addEventListener('click', () => {
+        this.zoom = this.fitZoom();
+        this.centerMap();
+    });
     document.getElementById('centerMap').addEventListener('click', () => this.centerMap());
 }
     
@@ -297,6 +297,7 @@ setupUIListeners() {
     document.getElementById('loadData').addEventListener('click', () => this.loadFromFile());
     document.getElementById('clearMap').addEventListener('click', () => this.clearMap());
     
+    document.getElementById('clearHighlights').addEventListener('click', () => this.clearHighlights());
     document.getElementById('filterType').addEventListener('change', (e) => {
         this.currentFilter = e.target.value;
         this.applyFilters();
@@ -313,12 +314,12 @@ setupUIListeners() {
     });
     
     document.getElementById('maxObjects').addEventListener('input', (e) => {
-        this.maxObjects = parseInt(e.target.value) || 20000;
+        this.maxObjects = Math.max(1, parseInt(e.target.value) || Infinity);
         this.applyFilters();
     });
     
     document.getElementById('filterPlayer').addEventListener('input', (e) => {
-        this.playerFilter = e.target.value.toLowerCase();
+        this.playerFilter = e.target.value.trim().toLowerCase();
         this.applyFilters();
     });
     
@@ -538,8 +539,8 @@ findNearestCastles() {
         return;
     }
     
-    const searchX = parseInt(prompt('Введите координату X (0-300):', '150'));
-    const searchY = parseInt(prompt('Введите координату Y (0-300):', '150'));
+    const searchX = parseInt(prompt(`Введите координату X (0-${this.mapSize}):`, String(Math.round(this.mapSize / 2))));
+    const searchY = parseInt(prompt(`Введите координату Y (0-${this.mapSize}):`, String(Math.round(this.mapSize / 2))));
     const radius = 30;
     
     if (isNaN(searchX) || isNaN(searchY)) {
@@ -551,8 +552,8 @@ findNearestCastles() {
         return;
     }
     
-    if (searchX < 0 || searchX > 300 || searchY < 0 || searchY > 300) {
-        this.showNotification('Координаты должны быть 0-300', 'warning');
+    if (!this.isValidCoordinates(searchX, searchY)) {
+        this.showNotification(`Координаты должны быть 0-${this.mapSize}`, 'warning');
         if (document.getElementById('nearestCastlesMode')) {
             document.getElementById('nearestCastlesMode').checked = false;
         }
@@ -687,7 +688,6 @@ showModalForObject(obj) {
             const settings = JSON.parse(localStorage.getItem('mapSettings') || '{}');
             
             this.autoSave = settings.autoSave !== undefined ? settings.autoSave : true;
-            this.showGrid = settings.showGrid !== undefined ? settings.showGrid : true;
             this.showLabels = settings.showLabels !== undefined ? settings.showLabels : true;
             this.objectSize = settings.objectSize || 16;
             this.imagesPath = settings.imagesPath || 'images/';
@@ -700,7 +700,6 @@ showModalForObject(obj) {
     saveSettings() {
         const settings = {
             autoSave: this.autoSave,
-            showGrid: this.showGrid,
             showLabels: this.showLabels,
             objectSize: this.objectSize,
             imagesPath: this.imagesPath
@@ -709,101 +708,87 @@ showModalForObject(obj) {
         localStorage.setItem('mapSettings', JSON.stringify(settings));
     }
     
-loadState() {
+async datasetStore(mode, operation) {
+    if (!this.database) {
+        this.database = new Promise((resolve, reject) => {
+            const request = indexedDB.open('tlwk-map', 1);
+            request.onupgradeneeded = () => request.result.createObjectStore('datasets');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+    const db = await this.database;
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('datasets', mode);
+        const request = operation(tx.objectStore('datasets'));
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+    });
+}
+
+async loadState() {
     try {
         const state = JSON.parse(localStorage.getItem('mapState') || '{}');
-        
-        if (state.objects && state.objects.length > 0) {
-            this.objects = state.objects;
-            this.totalObjects = this.objects.length;
-            console.log(`Загружено ${this.objects.length} объектов из сохранения`);
-            
-            if (state.view) {
-                this.offsetX = state.view.offsetX || 0;
-                this.offsetY = state.view.offsetY || 0;
-                this.zoom = state.view.zoom || 1.0;
-            }
-            
-            if (state.alliancesState) {
-                this.alliances = new Map(state.alliancesState.alliances || []);
-                this.playerAlliances = new Map(state.alliancesState.playerAlliances || []);
-                this.playerRatings = new Map(state.alliancesState.playerRatings || []);
-                this.selectedAlliances = new Set(state.alliancesState.selectedAlliances || []);
-                this.warGroupA = new Set(state.alliancesState.warGroupA || []);
-                this.warGroupB = new Set(state.alliancesState.warGroupB || []);
-            }
-            
-            this.applyFilters();
-            this.updateStats();
-            this.updateAlliancesList();
-            this.updateDomainsList();
-            this.updateWarGroupsUI();
-            this.updateAllianceSelectList();
-            
-            console.log('Состояние карты восстановлено');
+        if (state.view) {
+            const view = state.view;
+            this.zoom = view.zoom || 1;
+            this.offsetX = view.offsetX || 0;
+            this.offsetY = (view.offsetY || 0) - (this.mapSize - (state.mapSize || 300)) * this.cellSize * this.zoom;
         }
-        
+        const groups = state.alliancesState || {};
+        for (const key of ['selectedAlliances', 'warGroupA', 'warGroupB']) {
+            this[key] = new Set(groups[key] || []);
+        }
+        this.objects = state.objects || [];
+        const saved = await this.datasetStore('readonly', store => store.get('objects'));
+        if (saved) this.objects = saved;
+        if (!saved && this.objects.length) await this.saveObjects();
     } catch (error) {
-        console.error('Ошибка загрузки состояния:', error);
-        this.clearState();
+        console.warn('Ошибка восстановления карты:', error);
     }
+    this.totalObjects = this.objects.length;
+    for (const obj of this.objects) {
+        const player = obj.playerName || obj.castleName;
+        if (player && obj.alliance && obj.alliance !== 'Не найден') this.playerAlliances.set(player, obj.alliance);
+        if (obj.playerName && obj.rating) this.playerRatings.set(obj.playerName, obj.rating);
+    }
+    this.applyFilters();
+    this.updateStats();
 }
-    
-saveState() {
-    const state = {
-        view: {
-            offsetX: this.offsetX,
-            offsetY: this.offsetY,
-            zoom: this.zoom
-        },
-        alliancesState: {
-            alliances: Array.from(this.alliances.entries()).slice(0, 100),
-            playerAlliances: Array.from(this.playerAlliances.entries()).slice(0, 500),
-            playerRatings: Array.from(this.playerRatings.entries()).slice(0, 500),
-            selectedAlliances: Array.from(this.selectedAlliances),
-            warGroupA: Array.from(this.warGroupA || []),
-            warGroupB: Array.from(this.warGroupB || [])
-        },
-        timestamp: new Date().toISOString()
-    };
-    
+
+async saveObjects() {
     try {
-        const serialized = JSON.stringify(state);
-        if (serialized.length < 4 * 1024 * 1024) { 
-            localStorage.setItem('mapState', serialized);
-        } else {
-            console.warn('Состояние слишком большое, сохраняем только view');
-            const minimalState = {
-                view: state.view,
-                alliancesState: {
-                    selectedAlliances: Array.from(this.selectedAlliances),
-                    warGroupA: Array.from(this.warGroupA || []),
-                    warGroupB: Array.from(this.warGroupB || [])
-                }
-            };
-            localStorage.setItem('mapState', JSON.stringify(minimalState));
-        }
-    } catch (e) {
-        console.warn('Не удалось сохранить состояние:', e);
-        try {
-            localStorage.removeItem('mapState');
-            const minimalState = {
-                view: state.view,
-                timestamp: new Date().toISOString()
-            };
-            localStorage.setItem('mapState', JSON.stringify(minimalState));
-        } catch (e2) {
-            console.error('Критическая ошибка сохранения:', e2);
-        }
+        await this.datasetStore('readwrite', store => store.put(this.objects, 'objects'));
+    } catch (error) {
+        console.warn(error);
+        this.showNotification('Не удалось сохранить объекты в браузере', 'warning');
     }
 }
-    
+
+saveState() {
+    if (!this.ready) return;
+    try {
+        localStorage.setItem('mapState', JSON.stringify({
+            mapSize: this.mapSize,
+            view: { offsetX: this.offsetX, offsetY: this.offsetY, zoom: this.zoom },
+            alliancesState: {
+                selectedAlliances: [...this.selectedAlliances],
+                warGroupA: [...this.warGroupA],
+                warGroupB: [...this.warGroupB]
+            }
+        }));
+    } catch (error) {
+        console.warn('Не удалось сохранить положение карты:', error);
+    }
+}
+
 clearState() {
     localStorage.removeItem('mapState');
     this.objects = [];
+    this.saveObjects();
     this.filteredObjects = [];
     this.selectedObject = null;
-    this.selectedPlayers.clear();
+    this.clearHighlights();
     this.selectedAlliances.clear();
     this.filteredPlayers.clear();
     this.alliances.clear();
@@ -899,6 +884,7 @@ updateLoading(percent) {
     
 async parseData(text) {
     this.showLoading('Парсинг данных...');
+    this.clearHighlights();
     
     this.objects = [];
     let currentDomain = null;
@@ -929,8 +915,8 @@ async parseData(text) {
                             number: parseInt(castleMatch[1]),
                             castleName: castleMatch[2].trim(),
                             playerName: '',
-                            x: 0,
-                            y: 0,
+                            x: NaN,
+                            y: NaN,
                             rating: 0,
                             alliance: '',
                             race: 'Люди',
@@ -943,6 +929,7 @@ async parseData(text) {
                             
                             const infoLine = lines[nextLineIndex]?.trim();
                             if (!infoLine) continue;
+                            if (/^\d+\./.test(infoLine)) break;
                             
                             if (infoLine.startsWith('Игрок:')) {
                                 castle.playerName = infoLine.replace('Игрок:', '').trim();
@@ -1027,6 +1014,7 @@ async parseData(text) {
     this.updateAllianceSelectList?.();
     
     if (this.autoSave) {
+        await this.saveObjects();
         this.saveState();
     }
     
@@ -1089,12 +1077,12 @@ detectDomainType(domainName) {
 }   
     isValidCoordinates(x, y) {
         return !isNaN(x) && !isNaN(y) && 
-               x >= 0 && x <= 300 && 
-               y >= 0 && y <= 300;
+               x >= 0 && x <= this.mapSize && 
+               y >= 0 && y <= this.mapSize;
     }
     
 applyFilters() {
-    this.filteredObjects = this.objects.slice(0, this.maxObjects);
+    this.filteredObjects = this.objects;
     this.filteredPlayers.clear();
     
     if (this.currentFilter !== 'all') {
@@ -1118,14 +1106,9 @@ applyFilters() {
     }
     
     if (this.playerFilter) {
-        this.filteredObjects = this.filteredObjects.filter(obj => {
-            if (obj.type === 'player') {
-                return (obj.playerName && obj.playerName.toLowerCase().includes(this.playerFilter)) ||
-                       (obj.castleName && obj.castleName.toLowerCase().includes(this.playerFilter)) ||
-                       (obj.name && obj.name.toLowerCase().includes(this.playerFilter));
-            }
-            return obj.name && obj.name.toLowerCase().includes(this.playerFilter);
-        });
+        this.filteredObjects = this.filteredObjects.filter(obj =>
+            obj.type === 'player' && obj.playerName?.toLowerCase().includes(this.playerFilter)
+        );
     }
     
     if (this.showNearestCastlesMode) {
@@ -1187,6 +1170,7 @@ applyFilters() {
         }
     }
     
+    if (Number.isFinite(this.maxObjects)) this.filteredObjects = this.filteredObjects.slice(0, this.maxObjects);
     console.log(`После фильтрации: ${this.filteredObjects.length} объектов`);
     this.updateStats();
 }
@@ -1716,8 +1700,8 @@ findNearestDomains() {
         return;
     }
     
-    if (searchX < 0 || searchX > 300 || searchY < 0 || searchY > 300) {
-        this.showNotification('Координаты должны быть 0-300', 'warning');
+    if (!this.isValidCoordinates(searchX, searchY)) {
+        this.showNotification(`Координаты должны быть 0-${this.mapSize}`, 'warning');
         return;
     }
     
@@ -1840,13 +1824,26 @@ switchTab(tab) {
 }
     
 onObjectClick(obj, event) {
-    if (obj.type === 'player') {
-        this.showModal(obj);
-    } else {
-        this.showModal(obj);
+    if (document.getElementById('highlightMode').checked && obj.type === 'player') {
+        if (this.selectedPlayers.has(obj)) this.selectedPlayers.delete(obj);
+        else this.selectedPlayers.add(obj);
+        this.updateHighlightCount();
+        return;
     }
+    this.showModal(obj);
 }
-    
+
+clearHighlights() {
+    this.selectedPlayers.clear();
+    this.updateHighlightCount();
+}
+
+updateHighlightCount() {
+    const button = document.getElementById('clearHighlights');
+    button.disabled = this.selectedPlayers.size === 0;
+    button.textContent = `Снять метки (${this.selectedPlayers.size})`;
+}
+
     showModal(obj) {
         const modal = document.getElementById('objectModal');
         const title = document.getElementById('modalTitle');
@@ -2083,18 +2080,32 @@ findObjectAt(screenX, screenY) {
     return closestObject;
 }
     
+    fitZoom() {
+        const side = Math.max(1, Math.min(this.canvas.width, this.canvas.height) - 20);
+        return Math.min(5, side / ((this.mapSize + 1) * this.cellSize));
+    }
+
+    zoomAt(factor, x, y) {
+        const old = this.zoom;
+        const minimum = this.fitZoom();
+        this.zoom = Math.min(5, Math.max(minimum, old * factor));
+        if (this.zoom === minimum) {
+            this.centerMap();
+            return;
+        }
+        this.offsetX = x - (x - this.offsetX) * this.zoom / old;
+        this.offsetY = y - (y - this.offsetY) * this.zoom / old;
+        if (this.autoSave) this.saveState();
+    }
+
     zoomIn() {
-        this.zoom *= 1.2;
-        this.zoom = Math.min(5, this.zoom);
-        if (this.autoSave) this.saveState();
+        this.zoomAt(1.2, this.canvas.width / 2, this.canvas.height / 2);
     }
-    
+
     zoomOut() {
-        this.zoom *= 0.8;
-        this.zoom = Math.max(0.1, this.zoom);
-        if (this.autoSave) this.saveState();
+        this.zoomAt(0.8, this.canvas.width / 2, this.canvas.height / 2);
     }
-    
+
     centerMap() {
         this.offsetX = (this.canvas.width - this.mapSize * this.cellSize * this.zoom) / 2;
         this.offsetY = (this.canvas.height - this.mapSize * this.cellSize * this.zoom) / 2;
@@ -2138,41 +2149,50 @@ findObjectAt(screenX, screenY) {
         this.ctx.fillStyle = '#1a3c27';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         
-        if (this.showGrid && this.zoom > 0.3) {
-            this.drawGrid();
-        }
+        this.drawBackground();
         
         this.drawObjects();
         this.drawHighlightedDomains();
     }
     
-    drawGrid() {
-        const gridSize = this.cellSize * this.zoom;
-        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-        this.ctx.lineWidth = 0.5;
-        
-        const visibleStartX = Math.max(0, Math.floor((-this.offsetX) / gridSize));
-        const visibleEndX = Math.min(this.mapSize, Math.ceil((this.canvas.width - this.offsetX) / gridSize));
-        const visibleStartY = Math.max(0, this.mapSize - Math.ceil((this.canvas.height - this.offsetY) / gridSize));
-        const visibleEndY = Math.min(this.mapSize, this.mapSize - Math.floor((-this.offsetY) / gridSize));
-        
-        for (let x = visibleStartX; x <= visibleEndX; x++) {
-            const screenX = this.offsetX + x * gridSize;
-            this.ctx.beginPath();
-            this.ctx.moveTo(screenX, 0);
-            this.ctx.lineTo(screenX, this.canvas.height);
-            this.ctx.stroke();
-        }
-        
-        for (let y = visibleStartY; y <= visibleEndY; y++) {
-            const screenY = this.offsetY + (this.mapSize - y) * gridSize;
-            this.ctx.beginPath();
-            this.ctx.moveTo(0, screenY);
-            this.ctx.lineTo(this.canvas.width, screenY);
-            this.ctx.stroke();
+    async loadBackground() {
+        const image = new Image();
+        image.src = this.imagesPath + 'map500.png';
+        try {
+            await image.decode();
+            // Mirror adjacent tiles so the gradient meets at matching edges.
+            const tile = document.createElement('canvas');
+            const w = image.naturalWidth;
+            const h = image.naturalHeight;
+            tile.width = 2 * w;
+            tile.height = 2 * h;
+            const ctx = tile.getContext('2d');
+            for (const flipX of [false, true]) {
+                for (const flipY of [false, true]) {
+                    ctx.setTransform(flipX ? -1 : 1, 0, 0, flipY ? -1 : 1,
+                        flipX ? tile.width : 0, flipY ? tile.height : 0);
+                    ctx.drawImage(image, 0, 0);
+                }
+            }
+            this.backgroundPattern = this.ctx.createPattern(tile, 'repeat');
+        } catch (error) {
+            console.warn('Не удалось загрузить фон карты', error);
         }
     }
-    
+
+    drawBackground() {
+        if (!this.backgroundPattern) return;
+        const ctx = this.ctx;
+        const size = this.mapSize * this.cellSize;
+        ctx.save();
+        ctx.translate(this.offsetX, this.offsetY);
+        ctx.scale(this.zoom, this.zoom);
+        ctx.fillStyle = this.backgroundPattern;
+        ctx.fillRect(-this.cellSize / 2, -this.cellSize / 2,
+            size + this.cellSize, size + this.cellSize);
+        ctx.restore();
+    }
+
     drawObjects() {
         const gridSize = this.cellSize * this.zoom;
         
@@ -2181,19 +2201,18 @@ findObjectAt(screenX, screenY) {
         const visibleStartY = Math.max(0, this.mapSize - Math.ceil((this.canvas.height - this.offsetY) / gridSize) - 1);
         const visibleEndY = Math.min(this.mapSize, this.mapSize - Math.floor((-this.offsetY) / gridSize) + 1);
         
-        let drawnCount = 0;
-        const maxDrawCount = this.zoom < 0.5 ? 2000 : 5000;
-        
+        const ordinary = [];
+        const occupied = new Map();
         for (const obj of this.filteredObjects) {
-            if (drawnCount >= maxDrawCount) break;
-            
             if (obj.x < visibleStartX || obj.x > visibleEndX || 
                 obj.y < visibleStartY || obj.y > visibleEndY) {
                 continue;
             }
             
             this.drawObject(obj, gridSize);
-            drawnCount++;
+            if (this.showLabels && this.zoom >= 0.6 && obj !== this.hoveredObject &&
+                !this.selectedPlayers.has(obj)) ordinary.push(obj);
+
         }
         
         if (this.hoveredObject) {
@@ -2209,12 +2228,20 @@ findObjectAt(screenX, screenY) {
                 this.drawSelectionEffect(obj, gridSize);
             }
         });
+        if (this.hoveredObject && (this.showLabels || this.selectedPlayers.has(this.hoveredObject))) {
+            this.placeLabel(this.hoveredObject, gridSize, occupied, true);
+        }
+        for (const obj of this.selectedPlayers) {
+            if (obj !== this.hoveredObject) this.placeLabel(obj, gridSize, occupied, true);
+        }
+        for (const obj of ordinary) this.placeLabel(obj, gridSize, occupied, false);
+
     }
     
 drawObject(obj, gridSize) {
     const screenX = this.offsetX + obj.x * gridSize;
     const screenY = this.offsetY + (this.mapSize - obj.y) * gridSize;
-    const size = Math.max(4, this.objectSize * this.zoom * 0.8);
+    const size = Math.max(6, this.objectSize * this.zoom * 0.8);
     
     try {
         let imageKey;
@@ -2239,12 +2266,6 @@ drawObject(obj, gridSize) {
             );
         } else {
             this.drawColoredCircle(obj, screenX, screenY, size);
-        }
-        
-        if (this.showLabels && this.zoom > 0.5 && 
-            this.selectedObject !== obj && this.hoveredObject !== obj && 
-            !this.selectedPlayers.has(obj)) {
-            this.drawLabel(obj, screenX, screenY, size);
         }
         
         if (this.warMode && obj.type === 'player' && this.currentTab === 'alliances') {
@@ -2295,37 +2316,102 @@ drawObject(obj, gridSize) {
         this.ctx.fill();
     }
     
-    drawLabel(obj, x, y, size) {
-        let label = '';
-        
-        if (obj.type === 'player') {
-            label = obj.playerName || obj.castleName || obj.name || '';
-        } else if (obj.type === 'domain') {
-            label = this.typeNames[obj.domainType] || obj.name || '';
+    placeLabel(obj, gridSize, occupied, priority) {
+        const x = this.offsetX + obj.x * gridSize;
+        const y = this.offsetY + (this.mapSize - obj.y) * gridSize;
+        const {width, height} = this.canvas;
+        if (x < 0 || y < 0 || x > width || y > height) return;
+        const name = obj.type === 'player' ? obj.playerName || obj.castleName || obj.name :
+            this.typeNames[obj.domainType] || obj.name;
+        if (!name) return;
+        const font = Math.max(priority ? 11 : 2, 2.75 * this.zoom);
+        const limit = this.zoom > 1.2 ? 20 : 10;
+        const title = !priority && name.length > limit ? name.slice(0, limit) + '…' : name;
+        const lines = [[title, font, this.selectedPlayers.has(obj) ? '#ffea75' : '#fff']];
+        if (priority) lines.push([`[${obj.x}, ${obj.y}]`, font * 0.85, '#fff']);
+        else if (obj.type === 'player' && obj.rating && this.zoom > 1.5) {
+            lines.push([String(obj.rating), Math.max(7, font * 0.8), '#ffe477']);
         }
-        
-        if (!label || this.zoom < 0.6) return;
-        
-        const fontSize = Math.max(2, 3 * this.zoom);
-        this.ctx.fillStyle = 'white';
-        this.ctx.font = `${fontSize}px Arial`;
-        this.ctx.textAlign = 'center';
-        this.ctx.textBaseline = 'top';
-        
-        const maxLength = this.zoom > 1.2 ? 8 : 4;
-        const displayLabel = label.length > maxLength ? 
-            label.substring(0, maxLength) + '...' : label;
-        
-        this.ctx.fillText(displayLabel, x, y + size/2 + 1);
-        
-        if (obj.type === 'player' && obj.rating && this.zoom > 1.5) {
-            const ratingFontSize = Math.max(2, 3 * this.zoom);
-            this.ctx.fillStyle = '#ffcc00';
-            this.ctx.font = `${ratingFontSize}px Arial`;
-            this.ctx.fillText(`${obj.rating}`, x, y + size/2 + fontSize + 1);
+        let w = 0, h = 0;
+        for (const [text, size] of lines) {
+            this.ctx.font = `${size}px Arial`;
+            const pad = Math.max(1, size * 0.35);
+            w = Math.max(w, this.ctx.measureText(text).width + 2 * pad + 4);
+            h += size + pad + 3;
+        }
+        if (w > width || h > height) return;
+        const gap = Math.max(priority ? 9 : 4, this.objectSize * this.zoom * 0.45) + 2;
+        const center = Math.min(width - w/2, Math.max(w/2, x));
+        const rows = priority ? Math.ceil(height / h) + 1 : 2;
+        for (let row = 0; row < rows; row++) {
+            for (const top of [y + gap + row*h, y - gap - (row+1)*h]) {
+                const t = Math.max(0, Math.min(height-h, top));
+                const columns = priority ? Math.ceil(width / w) : 0;
+                for (let k = 0; k <= columns * 2; k++) {
+                    const shift = Math.ceil(k/2) * (k % 2 ? w : -w);
+                    const left = Math.max(0, Math.min(width-w, center + shift - w/2));
+                    const box = {left, right:left+w, top:t, bottom:t+h};
+                    if (!this.reserveLabel(box, occupied)) continue;
+                    const mid = left+w/2;
+                    if (row || k || Math.abs(mid-x) > 4 || top < y || t !== top) {
+                        this.ctx.strokeStyle = priority ? '#ffde55' : '#46505b';
+                        this.ctx.lineWidth = 1;
+                        this.ctx.beginPath();
+                        this.ctx.moveTo(x,y);
+                        this.ctx.lineTo(Math.max(left, Math.min(x,left+w)), Math.max(t, Math.min(y,t+h)));
+                        this.ctx.stroke();
+                    }
+                    let lineY = t+1;
+                    for (const [text,size,color] of lines) {
+                        this.drawCaption(text,mid,lineY,size,color);
+                        lineY += size + Math.max(1,size*0.35) + 3;
+                    }
+                    return;
+                }
+            }
         }
     }
-    
+
+    reserveLabel(box, occupied) {
+        // Only check labels sharing a 64-pixel screen tile.
+        const keys = [];
+        for (let x = Math.floor(box.left/64); x <= Math.floor(box.right/64); x++) {
+            for (let y = Math.floor(box.top/64); y <= Math.floor(box.bottom/64); y++) {
+                const key = x + ',' + y;
+                const bucket = occupied.get(key);
+                if (bucket?.some(b => box.left < b.right && box.right > b.left &&
+                    box.top < b.bottom && box.bottom > b.top)) return false;
+                keys.push(key);
+            }
+        }
+        for (const key of keys) {
+            if (!occupied.has(key)) occupied.set(key, []);
+            occupied.get(key).push(box);
+        }
+        return true;
+    }
+
+    drawCaption(text, x, top, fontSize, color = '#fff') {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.font = `${fontSize}px Arial`;
+        const pad = Math.max(1, fontSize * 0.35);
+        const width = ctx.measureText(text).width + 2 * pad;
+        const height = fontSize + pad;
+        ctx.beginPath();
+        ctx.roundRect(x - width / 2, top, width, height, height * 0.22);
+        ctx.fillStyle = 'rgba(36, 42, 50, 0.9)';
+        ctx.fill();
+        ctx.strokeStyle = '#101318';
+        ctx.lineWidth = Math.max(0.5, fontSize / 14);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.fillText(text, x, top + height / 2);
+        ctx.restore();
+    }
+
     drawHoverEffect(obj, gridSize) {
         const screenX = this.offsetX + obj.x * gridSize;
         const screenY = this.offsetY + (this.mapSize - obj.y) * gridSize;
@@ -2337,34 +2423,8 @@ drawObject(obj, gridSize) {
         this.ctx.arc(screenX, screenY, size * 0.6, 0, Math.PI * 2);
         this.ctx.stroke();
         
-        if (this.showLabels) {
-            let label = '';
-            if (obj.type === 'player') {
-                label = obj.playerName || obj.castleName || obj.name || '';
-            } else {
-                label = this.typeNames[obj.domainType] || obj.name || '';
-            }
-            
-            const fontSize = Math.max(2, 3 * this.zoom);
-            this.ctx.fillStyle = '#ffff00';
-            this.ctx.font = `${fontSize}px Arial`;
-            this.ctx.textAlign = 'center';
-            this.ctx.textBaseline = 'bottom';
-            
-            if (label) {
-                const maxLength = this.zoom > 1.2 ? 10 : 6;
-                const displayLabel = label.length > maxLength ? 
-                    label.substring(0, maxLength) + '...' : label;
-                
-                this.ctx.fillText(displayLabel, screenX, screenY - size/2 - 2);
-            }
-            
-            this.ctx.fillStyle = '#cccccc';
-            this.ctx.font = `${Math.max(2, 3 * this.zoom)}px Arial`;
-            this.ctx.fillText(`[${obj.x}, ${obj.y}]`, screenX, screenY - size/2 - fontSize - 2);
-        }
     }
-    
+
     drawSelectionEffect(obj, gridSize) {
         const screenX = this.offsetX + obj.x * gridSize;
         const screenY = this.offsetY + (this.mapSize - obj.y) * gridSize;
@@ -2374,12 +2434,12 @@ drawObject(obj, gridSize) {
         this.ctx.strokeStyle = `rgba(255, 255, 0, ${0.7 + pulse})`;
         this.ctx.lineWidth = 3;
         this.ctx.beginPath();
-        this.ctx.arc(screenX, screenY, size * 0.7, 0, Math.PI * 2);
+        this.ctx.arc(screenX, screenY, Math.max(7, size * 0.7), 0, Math.PI * 2);
         this.ctx.stroke();
         
-        this.ctx.fillStyle = `rgba(255, 255, 0, ${0.2 + pulse * 0.1})`;
+        this.ctx.fillStyle = `rgba(255, 255, 0, ${0.48 + pulse * 0.15})`;
         this.ctx.beginPath();
-        this.ctx.arc(screenX, screenY, size * 0.5, 0, Math.PI * 2);
+        this.ctx.arc(screenX, screenY, Math.max(6, size * 0.5), 0, Math.PI * 2);
         this.ctx.fill();
     }
     
@@ -2465,101 +2525,7 @@ setupMobileNavigation() {
 
     window.addEventListener('resize', checkMobile);
 }
-setupTouchEvents() {
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let touchEndX = 0;
-    let touchEndY = 0;
-    let lastTouchDistance = 0;
-    
-    this.canvas.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        const rect = this.canvas.getBoundingClientRect();
-        
-        if (e.touches.length === 1) {
-            this.isDragging = true;
-            this.lastX = e.touches[0].clientX;
-            this.lastY = e.touches[0].clientY;
-            
-            touchStartX = e.touches[0].clientX - rect.left;
-            touchStartY = e.touches[0].clientY - rect.top;
-        } else if (e.touches.length === 2) {
-            const dx = e.touches[0].clientX - e.touches[1].clientX;
-            const dy = e.touches[0].clientY - e.touches[1].clientY;
-            lastTouchDistance = Math.sqrt(dx * dx + dy * dy);
-        }
-    });
-    
-    this.canvas.addEventListener('touchmove', (e) => {
-        e.preventDefault();
-        
-        if (e.touches.length === 1 && this.isDragging) {
-            const deltaX = e.touches[0].clientX - this.lastX;
-            const deltaY = e.touches[0].clientY - this.lastY;
-            
-            this.offsetX += deltaX;
-            this.offsetY += deltaY;
-            
-            this.lastX = e.touches[0].clientX;
-            this.lastY = e.touches[0].clientY;
-            
-            if (this.autoSave) this.saveState();
-        } else if (e.touches.length === 2) {
-            const dx = e.touches[0].clientX - e.touches[1].clientX;
-            const dy = e.touches[0].clientY - e.touches[1].clientY;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-            
-            if (lastTouchDistance > 0) {
-                const zoomFactor = distance / lastTouchDistance;
-                const rect = this.canvas.getBoundingClientRect();
-                const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
-                const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
-                
-                const worldX = (centerX - this.offsetX) / (this.cellSize * this.zoom);
-                const worldY = this.mapSize - (centerY - this.offsetY) / (this.cellSize * this.zoom);
-                
-                this.zoom *= zoomFactor;
-                this.zoom = Math.max(0.1, Math.min(5, this.zoom));
-                
-                this.offsetX = centerX - worldX * this.cellSize * this.zoom;
-                this.offsetY = centerY - (this.mapSize - worldY) * this.cellSize * this.zoom;
-                
-                if (this.autoSave) this.saveState();
-            }
-            
-            lastTouchDistance = distance;
-        }
-    });
-    
-    this.canvas.addEventListener('touchend', (e) => {
-        e.preventDefault();
-        this.isDragging = false;
-        
-        if (e.touches.length === 0 && touchStartX && touchEndX) {
-            const tapDistance = Math.sqrt(
-                Math.pow(touchEndX - touchStartX, 2) + 
-                Math.pow(touchEndY - touchStartY, 2)
-            );
-            
-            if (tapDistance < 10) {
-                const obj = this.findObjectAt(touchStartX, touchStartY);
-                if (obj) {
-                    this.onObjectClick(obj, { ctrlKey: false, metaKey: false });
-                }
-            }
-        }
-        
-        touchStartX = 0;
-        touchStartY = 0;
-        touchEndX = 0;
-        touchEndY = 0;
-        lastTouchDistance = 0;
-    });
-    
-    this.canvas.addEventListener('touchcancel', (e) => {
-        this.isDragging = false;
-    });
-}
+
 }
 
 

@@ -1104,6 +1104,8 @@ body {
                     </div>
                     <div class="filters">
                         <h4>Фильтры объектов</h4>
+                        <label><input id="highlightMode" type="checkbox"> Подсветка игроков</label>
+                        <button type="button" id="clearHighlights" disabled>Снять метки (0)</button>
                         <div class="filter-group">
                             <label>Тип объекта:</label>
                             <select id="filterType">
@@ -1127,7 +1129,7 @@ body {
                         </div>
                         <div class="filter-group">
                             <label>Поиск по игроку:</label>
-                            <input type="text" id="filterPlayer" placeholder="Введите ник или замок...">
+                            <input type="text" id="filterPlayer" placeholder="Введите ник игрока…">
                         </div>
                         <div class="filter-group">
                             <label>Поиск по альянсу:</label>
@@ -1139,7 +1141,7 @@ body {
                         </div>
                         <div class="filter-group">
                             <label>Макс. объектов:</label>
-                            <input type="number" id="maxObjects" value="20000" min="100" max="20000">
+                            <input type="number" id="maxObjects" placeholder="Все" min="1">
                         </div>
                     </div>
                 </div>
@@ -1248,8 +1250,8 @@ body {
             <div class="nearest-controls">
                 <label>Найти ближайшие от:</label>
                 <div class="coords-row">
-                    <input type="number" id="searchX" placeholder="X" min="0" max="300">
-                    <input type="number" id="searchY" placeholder="Y" min="0" max="300">
+                    <input type="number" id="searchX" placeholder="X" min="0" max="999">
+                    <input type="number" id="searchY" placeholder="Y" min="0" max="999">
                     <input type="number" id="domainCount" placeholder="Кол-во" value="5" min="1" max="50">
                 </div>
             </div>
@@ -1307,6 +1309,7 @@ body {
             <div class="zoom-controls">
                 <button id="zoomIn" title="Увеличить">+</button>
                 <button id="zoomOut" title="Уменьшить">-</button>
+                <button id="fitMap" title="Показать всю карту" aria-label="Показать всю карту">⛶</button>
                 <button id="centerMap" title="Центрировать">Ц</button>
             </div>
         </div>
